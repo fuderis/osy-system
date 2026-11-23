@@ -115,7 +115,6 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
         let _ = Dialog::script(
             &tx,
             format!("mkdir -p \"{mount_path}\""),
-            false,
             Duration::from_secs(120),
         )
         .await;
@@ -124,7 +123,7 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
 
         // 1. RW attempt
         let mount_rw_cmd = format!("mount {fstype_flag} \"{dev_path}\" \"{mount_path}\"");
-        match Dialog::script(&tx, mount_rw_cmd, true, Duration::from_secs(120)).await? {
+        match Dialog::sudo_script(&tx, mount_rw_cmd, Duration::from_secs(120)).await? {
             Some(result) => {
                 if result.success {
                     let msg = format!("Mounted `{dev_path}` at `{mount_path}`.");
@@ -140,11 +139,11 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
 
         // 2. Automatic repair
         let repair_cmd = format!("fsck -y \"{dev_path}\"");
-        let _ = Dialog::script(&tx, repair_cmd, true, Duration::from_secs(120)).await;
+        let _ = Dialog::sudo_script(&tx, repair_cmd, Duration::from_secs(120)).await;
 
         // 3. Retry RW
         let mount_rw_retry = format!("mount {fstype_flag} \"{dev_path}\" \"{mount_path}\"");
-        match Dialog::script(&tx, mount_rw_retry, true, Duration::from_secs(120)).await? {
+        match Dialog::sudo_script(&tx, mount_rw_retry, Duration::from_secs(120)).await? {
             Some(result) => {
                 if result.success {
                     let msg = format!("Mounted `{dev_path}` at `{mount_path}` after repair.");
@@ -160,7 +159,7 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
 
         // 4. Fallback RO
         let mount_ro_cmd = format!("mount -o ro {fstype_flag} \"{dev_path}\" \"{mount_path}\"");
-        match Dialog::script(&tx, mount_ro_cmd, true, Duration::from_secs(120)).await? {
+        match Dialog::sudo_script(&tx, mount_ro_cmd, Duration::from_secs(120)).await? {
             Some(result) => {
                 if result.success {
                     let msg = format!("Mounted `{dev_path}` read-only at `{mount_path}`.");
@@ -193,7 +192,7 @@ pub async fn handle_umount(tx: Sender<Bytes>, query: ToolQuery<UmountAction>) ->
         let target_path = dev.path.as_deref().unwrap_or(&payload.target);
 
         let umount_cmd = format!("umount \"{target_path}\"");
-        let result = match Dialog::script(&tx, umount_cmd, true, Duration::from_secs(120)).await? {
+        let result = match Dialog::sudo_script(&tx, umount_cmd, Duration::from_secs(120)).await? {
             Some(res) => res,
             None => {
                 return Err(Error::OperationTimeout.into());
@@ -230,7 +229,7 @@ pub async fn handle_repair(tx: Sender<Bytes>, query: ToolQuery<RepairAction>) ->
         let target_path = dev.path.as_deref().unwrap_or(&payload.target);
 
         let repair_cmd = format!("fsck -y \"{target_path}\"");
-        let result = match Dialog::script(&tx, repair_cmd, true, Duration::from_secs(120)).await? {
+        let result = match Dialog::sudo_script(&tx, repair_cmd, Duration::from_secs(120)).await? {
             Some(res) => res,
             None => {
                 return Err(Error::OperationTimeout.into());
@@ -306,10 +305,9 @@ pub async fn handle_format(tx: Sender<Bytes>, query: ToolQuery<FormatAction>) ->
 
         // performing unmounting if mounted
         if dev.mountpoint.is_some() {
-            let _ = Dialog::script(
+            let _ = Dialog::sudo_script(
                 &tx,
                 format!("umount \"{dev_path}\""),
-                true,
                 Duration::from_secs(60),
             )
             .await;
@@ -337,7 +335,7 @@ pub async fn handle_format(tx: Sender<Bytes>, query: ToolQuery<FormatAction>) ->
         }
         cmd_str.push_str(&format!("\"{dev_path}\""));
 
-        let result = match Dialog::script(&tx, cmd_str, true, Duration::from_secs(120)).await? {
+        let result = match Dialog::sudo_script(&tx, cmd_str, Duration::from_secs(120)).await? {
             Some(res) => res,
             None => {
                 return Err(Error::OperationTimeout.into());
@@ -408,7 +406,6 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
             let _ = Dialog::script(
                 &tx,
                 format!("mkdir -p \"{mount_str}\""),
-                false,
                 Duration::from_secs(60),
             )
             .await;
@@ -418,8 +415,7 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
                 .map(|t| format!("-t {t}"))
                 .unwrap_or_default();
             let mount_cmd = format!("mount {fstype_flag} \"{dev_path}\" \"{mount_str}\"");
-            let result = match Dialog::script(&tx, mount_cmd, true, Duration::from_secs(60)).await?
-            {
+            let result = match Dialog::sudo_script(&tx, mount_cmd, Duration::from_secs(60)).await? {
                 Some(res) => res,
                 None => {
                     return Err(Error::OperationTimeout.into());
@@ -495,7 +491,7 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
 
         let (uid, gid) = utils::resolve_target_uid_gid(&mount_path_buf.to_string_lossy());
         let chown_cmd = format!("chown -R {uid}:{gid} \"{}\"", root_folder.to_string_lossy());
-        let _ = Dialog::script(&tx, chown_cmd, true, Duration::from_secs(120)).await;
+        let _ = Dialog::sudo_script(&tx, chown_cmd, Duration::from_secs(120)).await;
 
         let msg = format!(
             "Backed up {total_files} file(s) from `{}` to `{dest_display}`.",
