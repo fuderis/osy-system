@@ -1,10 +1,9 @@
 use super::{Device, ToolPkg};
 use crate::prelude::*;
 
-use atoman::Command;
 use pearce::stream::futures::FutureExt;
-use std::path::Path;
 use std::process::Stdio;
+use tokio::process::Command;
 
 /// Defines the target UID/GID of the user.
 pub fn resolve_target_uid_gid(mount_path: &str) -> (u32, u32) {

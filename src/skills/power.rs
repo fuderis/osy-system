@@ -35,7 +35,7 @@ pub async fn handle_schedule(tx: Sender<Bytes>, query: ToolQuery<ScheduleAction>
             );
 
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
 
@@ -51,7 +51,7 @@ pub async fn handle_cancel(tx: Sender<Bytes>) -> Result<()> {
     };
 
     info!("{msg}");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
     Ok(())
 }
 
@@ -73,6 +73,6 @@ pub async fn handle_status(tx: Sender<Bytes>) -> Result<()> {
     };
 
     info!("{msg}");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
     Ok(())
 }

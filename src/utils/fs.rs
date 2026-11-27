@@ -1,6 +1,6 @@
 use crate::prelude::*;
 
-use atoman::fs;
+use tokio::fs;
 
 const EXCLUDED_DIRS: &[&str] = &[
     "target",
@@ -53,10 +53,9 @@ pub async fn copy_directory_with_excludes(
                 stack.push((path, dst.join(file_name)));
             } else if file_type.is_file() {
                 let rel_path = path.strip_prefix(src_dir).unwrap_or(&path);
-                let _ = tx.send(Event::Thinking(format!(
-                    "Backing up: {}",
-                    rel_path.display()
-                )));
+                tx.send(Event::Thinking(format!("Backing up: {}", rel_path.display())).into())
+                    .await
+                    .ok();
 
                 let target_file = dst.join(&file_name);
                 fs::copy(&path, &target_file).await?;

@@ -32,7 +32,7 @@ pub async fn handle_set(tx: Sender<Bytes>, query: ToolQuery<SetAction>) -> Resul
                 payload.volume
             );
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to update audio volume: {e:?}").into()),
@@ -61,7 +61,7 @@ pub async fn handle_volume(tx: Sender<Bytes>, query: ToolQuery<VolumeAction>) ->
                 "The audio volume {action_type} successfully. Current volume: `{volume}%`."
             );
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to update the audio volume: {e:?}").into()),
@@ -74,7 +74,7 @@ pub async fn handle_get(tx: Sender<Bytes>) -> Result<()> {
         Ok(volume) => {
             let msg = format!("The current audio volume level is `{volume}%`.");
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to get the audio volume: {e:?}").into()),
@@ -87,7 +87,7 @@ pub async fn handle_mute(tx: Sender<Bytes>) -> Result<()> {
         Ok(_) => {
             let msg = "The audio muted successfully.";
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to update audio mute state: {e:?}").into()),
@@ -100,7 +100,7 @@ pub async fn handle_unmute(tx: Sender<Bytes>) -> Result<()> {
         Ok(_) => {
             let msg = "The audio unmuted successfully.";
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to update audio mute state: {e:?}").into()),
@@ -117,7 +117,7 @@ pub async fn handle_is_muted(tx: Sender<Bytes>) -> Result<()> {
                 "The audio is currently unmuted."
             };
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to get audio mute state: {e:?}").into()),
@@ -131,7 +131,7 @@ pub async fn handle_is_muted(tx: Sender<Bytes>) -> Result<()> {
 //         Ok(_) => {
 //             let msg = "Media playback started successfully.";
 //             info!("{msg}");
-//             tx.send(Event::Answer(msg.into()))?;
+//             tx.send(Event::Answer(msg.into()).into()).await?;
 //             Ok(())
 //         }
 //         Err(e) => Err(format!("Failed to start media playback: {e:?}").into()),
@@ -145,7 +145,7 @@ pub async fn handle_is_muted(tx: Sender<Bytes>) -> Result<()> {
 //         Ok(_) => {
 //             let msg = "Media playback paused successfully.";
 //             info!("{msg}");
-//             tx.send(Event::Answer(msg.into()))?;
+//             tx.send(Event::Answer(msg.into()).into()).await?;
 //             Ok(())
 //         }
 //         Err(e) => Err(format!("Failed to pause media playback: {e:?}").into()),
@@ -158,7 +158,7 @@ pub async fn handle_play_pause(tx: Sender<Bytes>) -> Result<()> {
         Ok(_) => {
             let msg = "Media playback toggled successfully.";
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to toggle media playback: {e:?}").into()),
@@ -171,7 +171,7 @@ pub async fn handle_stop(tx: Sender<Bytes>) -> Result<()> {
         Ok(_) => {
             let msg = "Media playback stopped successfully.";
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to stop media playback: {e:?}").into()),
@@ -184,7 +184,7 @@ pub async fn handle_next(tx: Sender<Bytes>) -> Result<()> {
         Ok(_) => {
             let msg = "Skipped to the next track successfully.";
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to skip to the next track: {e:?}").into()),
@@ -197,7 +197,7 @@ pub async fn handle_previous(tx: Sender<Bytes>) -> Result<()> {
         Ok(_) => {
             let msg = "Returned to the previous track successfully.";
             info!("{msg}");
-            tx.send(Event::Answer(msg.into()))?;
+            tx.send(Event::Answer(msg.into()).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to return to the previous track: {e:?}").into()),
@@ -226,7 +226,7 @@ pub async fn handle_seek(tx: Sender<Bytes>, query: ToolQuery<SeekAction>) -> Res
                 )
             };
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to seek media: {e:?}").into()),
@@ -240,7 +240,7 @@ pub async fn handle_metadata(tx: Sender<Bytes>) -> Result<()> {
             let msg = str!(metadata);
 
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to retrieve media metadata: {e:?}").into()),
@@ -253,7 +253,7 @@ pub async fn handle_position(tx: Sender<Bytes>) -> Result<()> {
         Ok(position) => {
             let msg = format!("Current playback position: {:?}.", position);
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to retrieve playback position: {e:?}").into()),
@@ -266,7 +266,7 @@ pub async fn handle_duration(tx: Sender<Bytes>) -> Result<()> {
         Ok(duration) => {
             let msg = format!("Current media duration: {:?}.", duration);
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to retrieve media duration: {e:?}").into()),

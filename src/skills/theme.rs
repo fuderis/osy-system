@@ -17,7 +17,7 @@ pub async fn handle_get(tx: Sender<Bytes>) -> Result<()> {
         Ok(style) => {
             let msg = format!("Current system theme: `{style}` style.");
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to get system theme: {e}").into()),
@@ -32,7 +32,7 @@ pub async fn handle_set(tx: Sender<Bytes>, query: ToolQuery<SetAction>) -> Resul
         Ok(_) => {
             let msg = format!("System theme switched into `{}` style.", payload.style);
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(format!("Failed to switch system theme: {e}").into()),

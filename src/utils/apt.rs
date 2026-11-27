@@ -1,7 +1,7 @@
 use crate::prelude::*;
 
-use atoman::process::Command;
 use std::process::Stdio;
+use tokio::process::Command;
 
 pub struct ToolPkg {
     pub tool: &'static str,
@@ -107,9 +107,13 @@ pub async fn install_package(package: &str) -> Result<()> {
 
 pub async fn install_dependency(package: &str, tx: &Sender<Bytes>) -> Result<()> {
     info!("Installing missing dependency: {package}");
-    tx.send(Event::Answer(format!(
-        "📦 Missing required package `{package}`. Attempting installation..."
-    )))?;
+    tx.send(
+        Event::Answer(format!(
+            "📦 Missing required package `{package}`. Attempting installation..."
+        ))
+        .into(),
+    )
+    .await?;
 
     #[cfg(target_os = "linux")]
     {
@@ -180,9 +184,8 @@ pub async fn install_dependency(package: &str, tx: &Sender<Bytes>) -> Result<()>
         }
     }
 
-    tx.send(Event::Answer(format!(
-        "✅ Dependency `{package}` installed successfully."
-    )))?;
+    tx.send(Event::Answer(format!("✅ Dependency `{package}` installed successfully.")).into())
+        .await?;
 
     Ok(())
 }

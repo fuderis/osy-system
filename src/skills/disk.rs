@@ -3,6 +3,8 @@ use crate::{
     utils::{self, ToolPkg},
 };
 
+use tokio::fs;
+
 #[derive(Debug, Deserialize, Schema)]
 pub struct InfoAction {
     /// Path, name, UUID, label, or mount point of the target device (e.g., 'sdb1', '/dev/sdb1', or 'DATA').
@@ -54,7 +56,7 @@ pub async fn handle_list(tx: Sender<Bytes>) -> Result<()> {
         Ok(devices) => {
             let msg = utils::format_disk_tree(&devices);
             info!("Disk list fetched successfully");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             Ok(())
         }
         Err(e) => Err(e),
@@ -70,7 +72,7 @@ pub async fn handle_info(tx: Sender<Bytes>, query: ToolQuery<InfoAction>) -> Res
         let dev = utils::find_disk(&payload.target).await?;
         let msg = utils::format_device_info(&dev);
         info!("Disk info fetched for target {}", payload.target);
-        tx.send(Event::Answer(msg))?;
+        tx.send(Event::Answer(msg).into()).await?;
         Ok(())
     }
 
@@ -104,7 +106,7 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
         if let Some(mount) = dev.mountpoint.as_deref() {
             let msg = format!("Device `{dev_path}` is already mounted at `{mount}`.");
             info!("{msg}");
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
             return Ok(());
         }
 
@@ -128,7 +130,7 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
                 if result.success {
                     let msg = format!("Mounted `{dev_path}` at `{mount_path}`.");
                     info!("{msg}");
-                    tx.send(Event::Answer(msg))?;
+                    tx.send(Event::Answer(msg).into()).await?;
                     return Ok(());
                 }
             }
@@ -148,7 +150,7 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
                 if result.success {
                     let msg = format!("Mounted `{dev_path}` at `{mount_path}` after repair.");
                     info!("{msg}");
-                    tx.send(Event::Answer(msg))?;
+                    tx.send(Event::Answer(msg).into()).await?;
                     return Ok(());
                 }
             }
@@ -164,7 +166,7 @@ pub async fn handle_mount(tx: Sender<Bytes>, query: ToolQuery<MountAction>) -> R
                 if result.success {
                     let msg = format!("Mounted `{dev_path}` read-only at `{mount_path}`.");
                     info!("{msg}");
-                    tx.send(Event::Answer(msg))?;
+                    tx.send(Event::Answer(msg).into()).await?;
                     return Ok(());
                 }
             }
@@ -209,7 +211,7 @@ pub async fn handle_umount(tx: Sender<Bytes>, query: ToolQuery<UmountAction>) ->
 
         let msg = format!("Successfully unmounted `{target_path}`.");
         info!("{msg}");
-        tx.send(Event::Answer(msg))?;
+        tx.send(Event::Answer(msg).into()).await?;
         Ok(())
     }
 
@@ -246,7 +248,7 @@ pub async fn handle_repair(tx: Sender<Bytes>, query: ToolQuery<RepairAction>) ->
 
         let msg = format!("Repair check completed on `{target_path}`.");
         info!("{msg}");
-        tx.send(Event::Answer(msg))?;
+        tx.send(Event::Answer(msg).into()).await?;
         Ok(())
     }
 
@@ -292,9 +294,8 @@ pub async fn handle_format(tx: Sender<Bytes>, query: ToolQuery<FormatAction>) ->
 
         match confirmation {
             Some(Confirmation::No) => {
-                tx.send(Event::Answer(
-                    "Operation was cancelled by the user.".to_string(),
-                ))?;
+                tx.send(Event::Answer("Operation was cancelled by the user.".to_string()).into())
+                    .await?;
                 return Ok(());
             }
             None => {
@@ -352,7 +353,7 @@ pub async fn handle_format(tx: Sender<Bytes>, query: ToolQuery<FormatAction>) ->
 
         let msg = format!("Formatted `{dev_path}` as {}.", payload.fs);
         info!("{msg}");
-        tx.send(Event::Answer(msg))?;
+        tx.send(Event::Answer(msg).into()).await?;
         Ok(())
     }
 
@@ -438,7 +439,7 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
             None => current_path.unwrap_or(std::env::current_dir()?),
         };
 
-        let meta = atoman::fs::metadata(&src_path).await.map_err(|e| {
+        let meta = fs::metadata(&src_path).await.map_err(|e| {
             Error::Custom(format!(
                 "Failed to access source path `{}`: {e}",
                 src_path.display()
@@ -459,7 +460,7 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
 
         // parent folder in target disk root
         let root_folder = mount_path_buf.join(&stem);
-        atoman::fs::create_dir_all(&root_folder).await?;
+        fs::create_dir_all(&root_folder).await?;
 
         let total_files: u64;
         let dest_display: String;
@@ -480,8 +481,10 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
                 .map(|s| s.to_string_lossy())
                 .unwrap_or_default();
 
-            let _ = tx.send(Event::Thinking(format!("Backing up file: {file_name}")));
-            atoman::fs::copy(&src_path, &target_file).await?;
+            tx.send(Event::Thinking(format!("Backing up file: {file_name}")).into())
+                .await
+                .ok();
+            fs::copy(&src_path, &target_file).await?;
             total_files = 1;
         } else {
             return Err(
@@ -498,7 +501,7 @@ pub async fn handle_backup(tx: Sender<Bytes>, query: ToolQuery<BackupAction>) ->
             src_path.display()
         );
         info!("{msg}");
-        tx.send(Event::Answer(msg))?;
+        tx.send(Event::Answer(msg).into()).await?;
         Ok(())
     }
 

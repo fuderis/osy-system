@@ -16,13 +16,14 @@
 [package]
 name = "osy-system"
 description = "A local system management agent. Provides system metrics, appearance changing, power & media control, disks & infrastructure management."
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 
 [dependencies]
 osy-share.workspace = true
 osy-skill.workspace = true
 
+tokio.workspace = true
 atoman.workspace = true
 macron.workspace = true
 rigging.workspace = true

@@ -15,10 +15,7 @@ use osy_skill::AgentSkill;
 #[serde(rename_all = "snake_case")]
 #[display(rename_all = "snake_case")]
 pub enum SkillKind {
-    #[skill(
-        module = "info",
-        description = "Hardware information, live system metrics and connected devices."
-    )]
+    /// Hardware information, live system metrics and connected devices.
     #[tool(
         name = "system",
         description = "Returns static system information including operating system, CPU, GPU, RAM, motherboard, storage devices, and other hardware details.",
@@ -36,10 +33,7 @@ pub enum SkillKind {
     )]
     Info,
 
-    #[skill(
-        module = "media",
-        description = "Media control (volume, play/pause, stop, next/prev track, playback)."
-    )]
+    /// Media control (volume, play/pause, stop, next/prev track, playback).
     #[tool(
         name = "get",
         description = "Returns the current system audio volume percentage (0-100).",
@@ -97,10 +91,7 @@ pub enum SkillKind {
     )]
     Media,
 
-    #[skill(
-        module = "music",
-        description = "Local music library management (search/play)."
-    )]
+    /// Local music library management (search/play).
     #[tool(
         name = "search",
         description = "Searches the local music library without starting playback. (If you need to play the music immediately, it’s better to use the play_music tool)."
@@ -112,10 +103,7 @@ pub enum SkillKind {
     )]
     Music,
 
-    #[skill(
-        module = "power",
-        description = "Power scheduling (shutdown, suspend, reboot, lock, cancel power action)."
-    )]
+    /// Power scheduling (shutdown, suspend, reboot, lock, cancel power action).
     #[tool(
         name = "schedule",
         description = "Schedules or immediately executes a system power action."
@@ -132,19 +120,12 @@ pub enum SkillKind {
     )]
     Power,
 
-    #[skill(
-        module = "theme",
-        description = "Desktop appearance and theme management (set, get)."
-    )]
+    /// Desktop appearance and theme management (set, get).
     #[tool(name = "get", description = "Gets current system theme.", no_action)]
     #[tool(name = "set", description = "Changes the system appearance theme.")]
     Theme,
 
-    #[skill(
-        module = "disk",
-        description = "Disk management (list, mount, unmount, format, backup).",
-        prompt = "You can safely run the necessary commands - the user will still receive a prompt for confirmation."
-    )]
+    /// Disk management (list, mount, unmount, format, backup).
     #[tool(
         name = "list",
         description = "Lists all available storage devices, block devices, and their partition tables.",
@@ -176,11 +157,7 @@ pub enum SkillKind {
     )]
     Disk,
 
-    #[skill(
-        module = "infra",
-        description = "Remote VPS infrastructure management (diagnostics, users, rsync file transfer, config sync).",
-        prompt = "You can safely run the necessary commands - the user will still receive a prompt for confirmation."
-    )]
+    /// Remote VPS infrastructure management (diagnostics, users, rsync file transfer, config sync).
     #[tool(
         name = "connect",
         description = "Opens an interactive SSH session to a remote VPS in a new terminal window."
@@ -215,11 +192,7 @@ pub enum SkillKind {
     )]
     Infra,
 
-    #[skill(
-        module = "tunnel",
-        description = "Manages persistent SOCKS5 SSH proxy tunnels.",
-        prompt = "You can safely run the necessary commands - the user will still receive a prompt for confirmation."
-    )]
+    /// Manages persistent SOCKS5 SSH proxy tunnels.
     #[tool(
         name = "start",
         description = "Starts a persistent SOCKS5 SSH proxy tunnel on a local port.",

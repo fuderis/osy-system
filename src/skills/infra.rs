@@ -3,13 +3,14 @@ use crate::{
     utils::{self, SshConnection},
 };
 
-use atoman::{
-    Command, fs,
-    io::{AsyncBufReadExt, BufReader},
-};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use russh_keys::ssh_key::rand_core::OsRng;
 use std::process::Stdio;
+use tokio::{
+    fs,
+    io::{AsyncBufReadExt, BufReader},
+    process::Command,
+};
 
 #[derive(Debug, Deserialize, Schema)]
 pub struct ConnectAction {
@@ -109,9 +110,13 @@ pub async fn handle_connect(tx: Sender<Bytes>, query: ToolQuery<ConnectAction>) 
 
     let host = utils::resolve_host(payload.host.as_deref())?;
 
-    tx.send(Event::Thinking(format!(
-        "Opening SSH session to `{host}` in a new terminal window..."
-    )))?;
+    tx.send(
+        Event::Thinking(format!(
+            "Opening SSH session to `{host}` in a new terminal window..."
+        ))
+        .into(),
+    )
+    .await?;
 
     let mut ssh_args = vec![host.clone()];
     if let Some(ref identity) = payload.ssh_file {
@@ -190,9 +195,13 @@ pub async fn handle_connect(tx: Sender<Bytes>, query: ToolQuery<ConnectAction>) 
 
     match child_res {
         Ok(_) => {
-            tx.send(Event::Answer(format!(
-                "Opened new window with SSH connection to `{host}`."
-            )))?;
+            tx.send(
+                Event::Answer(format!(
+                    "Opened new window with SSH connection to `{host}`."
+                ))
+                .into(),
+            )
+            .await?;
             info!("Spawned new terminal SSH session for host '{host}'.");
             Ok(())
         }
@@ -206,14 +215,12 @@ pub async fn handle_info(tx: Sender<Bytes>, query: ToolQuery<InfoAction>) -> Res
 
     let host = utils::resolve_host(payload.host.as_deref())?;
 
-    tx.send(Event::Thinking(format!(
-        "Connecting to `{host}` via SSH..."
-    )))?;
+    tx.send(Event::Thinking(format!("Connecting to `{host}` via SSH...")).into())
+        .await?;
     let mut conn = SshConnection::connect(&host, payload.ssh_file.as_deref()).await?;
 
-    tx.send(Event::Thinking(
-        "Fetching OS info, uptime, and load average...".into(),
-    ))?;
+    tx.send(Event::Thinking("Fetching OS info, uptime, and load average...".into()).into())
+        .await?;
     let os = conn
         .exec("(lsb_release -d 2>/dev/null | cut -f2- || grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '\"')")
         .await?;
@@ -226,7 +233,8 @@ pub async fn handle_info(tx: Sender<Bytes>, query: ToolQuery<InfoAction>) -> Res
         .exec("uptime | awk -F'load average:' '{print $2}'")
         .await?;
 
-    tx.send(Event::Thinking("Fetching memory and disk usage...".into()))?;
+    tx.send(Event::Thinking("Fetching memory and disk usage...".into()).into())
+        .await?;
     let ram = conn
         .exec("free -h | awk '/^Mem:/ {printf \"%s / %s\", $3, $2}'")
         .await?;
@@ -241,9 +249,8 @@ pub async fn handle_info(tx: Sender<Bytes>, query: ToolQuery<InfoAction>) -> Res
         .exec("df -h / | awk 'NR==2 {printf \"%s / %s (%s)\", $3, $2, $5}'")
         .await?;
 
-    tx.send(Event::Thinking(
-        "Checking failed systemd services...".into(),
-    ))?;
+    tx.send(Event::Thinking("Checking failed systemd services...".into()).into())
+        .await?;
     let failed_raw = conn
         .exec("systemctl --failed --plain --no-legend 2>/dev/null || true")
         .await?;
@@ -258,7 +265,8 @@ pub async fn handle_info(tx: Sender<Bytes>, query: ToolQuery<InfoAction>) -> Res
             .join(", ")
     };
 
-    tx.send(Event::Thinking("Composing system info table...".into()))?;
+    tx.send(Event::Thinking("Composing system info table...".into()).into())
+        .await?;
     let table = format!(
         "## System Info for `{host}`\n\n\
          | Parameter | Value |\n\
@@ -281,7 +289,7 @@ pub async fn handle_info(tx: Sender<Bytes>, query: ToolQuery<InfoAction>) -> Res
         failed,
     );
 
-    tx.send(Event::Answer(table))?;
+    tx.send(Event::Answer(table).into()).await?;
     info!("Fetched system info for host '{host}'.");
 
     Ok(())
@@ -294,26 +302,33 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
     let host = utils::resolve_host(payload.host.as_deref())?;
     let identity = payload.ssh_file.as_deref();
 
-    tx.send(Event::Thinking(format!(
-        "Connecting to `{host}` via SSH for user management..."
-    )))?;
+    tx.send(
+        Event::Thinking(format!(
+            "Connecting to `{host}` via SSH for user management..."
+        ))
+        .into(),
+    )
+    .await?;
     let mut conn = SshConnection::connect(&host, identity).await?;
 
     match payload.action.as_str() {
         "list" => {
-            tx.send(Event::Thinking(
-                "Fetching user list from /etc/passwd...".into(),
-            ))?;
+            tx.send(Event::Thinking("Fetching user list from /etc/passwd...".into()).into())
+                .await?;
             let cmd = "awk -F: '$3 >= 1000 && $3 < 60000 {print $1}' /etc/passwd";
             let output = conn.exec(cmd).await?;
-            tx.send(Event::Answer(format!(
-                "Users on `{host}`:\n{}",
-                if output.trim().is_empty() {
-                    "No regular users found.".to_string()
-                } else {
-                    output
-                }
-            )))?;
+            tx.send(
+                Event::Answer(format!(
+                    "Users on `{host}`:\n{}",
+                    if output.trim().is_empty() {
+                        "No regular users found.".to_string()
+                    } else {
+                        output
+                    }
+                ))
+                .into(),
+            )
+            .await?;
         }
 
         "create" => {
@@ -322,17 +337,17 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 .as_deref()
                 .ok_or_else(|| Error::Custom("Missing 'username' parameter".into()))?;
 
-            tx.send(Event::Thinking(format!(
-                "Creating user `{user}` on `{host}`..."
-            )))?;
+            tx.send(Event::Thinking(format!("Creating user `{user}` on `{host}`...")).into())
+                .await?;
             let mut cmd = format!("sudo useradd -m -s /bin/bash '{user}'");
             if payload.sudo.unwrap_or(false) {
                 cmd.push_str(&format!(" && sudo usermod -aG sudo '{user}'"));
             }
             conn.exec(&cmd).await?;
-            tx.send(Event::Answer(format!(
-                "User `{user}` created successfully on `{host}`."
-            )))?;
+            tx.send(
+                Event::Answer(format!("User `{user}` created successfully on `{host}`.")).into(),
+            )
+            .await?;
         }
 
         "remove" => {
@@ -351,7 +366,8 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
 
             match confirmation {
                 Some(Confirmation::No) => {
-                    tx.send(Event::Answer("User removal cancelled.".to_string()))?;
+                    tx.send(Event::Answer("User removal cancelled.".to_string()).into())
+                        .await?;
                     return Ok(());
                 }
                 None => {
@@ -360,9 +376,13 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 _ => {}
             }
 
-            tx.send(Event::Thinking(format!(
-                "Killing active sessions and removing user `{user}` from `{host}`..."
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Killing active sessions and removing user `{user}` from `{host}`..."
+                ))
+                .into(),
+            )
+            .await?;
             let cleanup_cmd = format!(
                 "sudo pkill -u '{user}' || true; \
                      sudo systemctl stop user@{user}.service || true; \
@@ -370,9 +390,13 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
             );
 
             conn.exec(&cleanup_cmd).await?;
-            tx.send(Event::Answer(format!(
-                "Active sessions killed and user `{user}` removed successfully from `{host}`."
-            )))?;
+            tx.send(
+                Event::Answer(format!(
+                    "Active sessions killed and user `{user}` removed successfully from `{host}`."
+                ))
+                .into(),
+            )
+            .await?;
         }
 
         "add_ssh_key" => {
@@ -384,11 +408,16 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 .pubkey
                 .ok_or_else(|| Error::Custom("Missing pubkey parameter".into()))?;
 
-            tx.send(Event::Thinking(format!(
-                "Uploading SSH public key for user `{user}` on `{host}`..."
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Uploading SSH public key for user `{user}` on `{host}`..."
+                ))
+                .into(),
+            )
+            .await?;
             utils::upload_pubkey_to_vps(&mut conn, user, &pubkey).await?;
-            tx.send(Event::Answer(format!("SSH key added for user `{user}`.")))?;
+            tx.send(Event::Answer(format!("SSH key added for user `{user}`.")).into())
+                .await?;
         }
 
         "add_ssh_key_from_file" => {
@@ -401,10 +430,10 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 .ok_or_else(|| Error::Custom("Missing key_path parameter".into()))?;
             let path = utils::expand_home(&raw_path);
 
-            tx.send(Event::Thinking(format!(
-                "Reading public key from `{}`...",
-                path.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!("Reading public key from `{}`...", path.display())).into(),
+            )
+            .await?;
             let pubkey = fs::read_to_string(&path).await.map_err(|e| {
                 Error::Custom(format!(
                     "Failed to read public key file `{}`: {e}",
@@ -412,15 +441,23 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 ))
             })?;
 
-            tx.send(Event::Thinking(format!(
-                "Uploading SSH key from `{}` for user `{user}` on `{host}`...",
-                path.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Uploading SSH key from `{}` for user `{user}` on `{host}`...",
+                    path.display()
+                ))
+                .into(),
+            )
+            .await?;
             utils::upload_pubkey_to_vps(&mut conn, user, &pubkey).await?;
-            tx.send(Event::Answer(format!(
-                "SSH key from `{}` uploaded for user `{user}`.",
-                path.display()
-            )))?;
+            tx.send(
+                Event::Answer(format!(
+                    "SSH key from `{}` uploaded for user `{user}`.",
+                    path.display()
+                ))
+                .into(),
+            )
+            .await?;
         }
 
         "generate_ssh_key" => {
@@ -429,9 +466,8 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 .as_deref()
                 .ok_or_else(|| Error::Custom("Missing 'username' parameter".into()))?;
 
-            tx.send(Event::Thinking(
-                "Generating ED25519 keypair via russh...".into(),
-            ))?;
+            tx.send(Event::Thinking("Generating ED25519 keypair via russh...".into()).into())
+                .await?;
             let private_key =
                 russh_keys::PrivateKey::random(&mut OsRng, russh_keys::Algorithm::Ed25519)
                     .map_err(|e| {
@@ -449,10 +485,10 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
             let priv_key_path = ssh_dir.join(&key_name);
             let pub_key_path = ssh_dir.join(format!("{key_name}.pub"));
 
-            tx.send(Event::Thinking(format!(
-                "Saving keypair to `{}`...",
-                ssh_dir.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!("Saving keypair to `{}`...", ssh_dir.display())).into(),
+            )
+            .await?;
             let mut priv_file = std::fs::File::create(&priv_key_path)
                 .map_err(|e| Error::Custom(format!("Failed to create private key file: {e}")))?;
             russh_keys::encode_pkcs8_pem(&private_key, &mut priv_file)
@@ -465,19 +501,27 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
 
             fs::write(&pub_key_path, format!("{pubkey_str} {user}@{host}\n")).await?;
 
-            tx.send(Event::Thinking(format!(
-                "Authorizing public key for user `{user}` on `{host}`..."
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Authorizing public key for user `{user}` on `{host}`..."
+                ))
+                .into(),
+            )
+            .await?;
             utils::upload_pubkey_to_vps(&mut conn, user, &pubkey_str).await?;
 
-            tx.send(Event::Answer(format!(
-                "Generated ED25519 keypair via russh:\n\
+            tx.send(
+                Event::Answer(format!(
+                    "Generated ED25519 keypair via russh:\n\
                  - Private key: {}\n\
                  - Public key: {}\n\
                  Successfully authorized key for user `{user}` on `{host}`.",
-                priv_key_path.display(),
-                pub_key_path.display()
-            )))?;
+                    priv_key_path.display(),
+                    pub_key_path.display()
+                ))
+                .into(),
+            )
+            .await?;
         }
 
         "set_sudo" => {
@@ -490,9 +534,13 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
                 .ok_or_else(|| Error::Custom("Missing 'sudo' boolean parameter".into()))?;
 
             let action_str = if grant { "Granting" } else { "Revoking" };
-            tx.send(Event::Thinking(format!(
-                "{action_str} sudo privileges for user `{user}` on `{host}`..."
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "{action_str} sudo privileges for user `{user}` on `{host}`..."
+                ))
+                .into(),
+            )
+            .await?;
 
             let cmd = if grant {
                 format!("sudo usermod -aG sudo '{user}'")
@@ -504,7 +552,7 @@ pub async fn handle_user(tx: Sender<Bytes>, query: ToolQuery<UserAction>) -> Res
             let status_str = if grant { "granted to" } else { "revoked from" };
             let msg = format!("Sudo privileges {status_str} user `{user}`.");
 
-            tx.send(Event::Answer(msg))?;
+            tx.send(Event::Answer(msg).into()).await?;
         }
 
         _ => return Err(Error::Custom("Invalid user payload.".into()).into()),
@@ -523,9 +571,13 @@ pub async fn handle_transfer(tx: Sender<Bytes>, query: ToolQuery<TransferAction>
 
     let host = utils::resolve_host(payload.host.as_deref())?;
 
-    tx.send(Event::Thinking(format!(
-        "Connecting to `{host}` via SSH for file transfer..."
-    )))?;
+    tx.send(
+        Event::Thinking(format!(
+            "Connecting to `{host}` via SSH for file transfer..."
+        ))
+        .into(),
+    )
+    .await?;
     let mut conn = SshConnection::connect(&host, payload.ssh_file.as_deref()).await?;
 
     let local_path = utils::expand_home(&payload.local_path);
@@ -533,10 +585,10 @@ pub async fn handle_transfer(tx: Sender<Bytes>, query: ToolQuery<TransferAction>
 
     match payload.direction.as_str() {
         "upload" => {
-            tx.send(Event::Thinking(format!(
-                "Reading local file `{}`...",
-                local_path.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!("Reading local file `{}`...", local_path.display())).into(),
+            )
+            .await?;
             let content = fs::read(&local_path).await.map_err(|e| {
                 Error::Custom(format!(
                     "Failed to read local file `{}`: {e}",
@@ -544,34 +596,47 @@ pub async fn handle_transfer(tx: Sender<Bytes>, query: ToolQuery<TransferAction>
                 ))
             })?;
 
-            tx.send(Event::Thinking(format!(
-                "Encoding and uploading `{}` to `{remote_path}` on `{host}`...",
-                local_path.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Encoding and uploading `{}` to `{remote_path}` on `{host}`...",
+                    local_path.display()
+                ))
+                .into(),
+            )
+            .await?;
             let encoded = BASE64.encode(content);
             let cmd = format!(
                 "mkdir -p $(dirname '{remote_path}') && echo '{encoded}' | base64 -d > '{remote_path}'"
             );
             conn.exec(&cmd).await?;
 
-            tx.send(Event::Answer(format!(
-                "Uploaded `{}` to `{remote_path}` on {host}",
-                local_path.display()
-            )))?;
+            tx.send(
+                Event::Answer(format!(
+                    "Uploaded `{}` to `{remote_path}` on {host}",
+                    local_path.display()
+                ))
+                .into(),
+            )
+            .await?;
         }
 
         "download" => {
-            tx.send(Event::Thinking(format!(
-                "Downloading `{remote_path}` from `{host}`..."
-            )))?;
+            tx.send(
+                Event::Thinking(format!("Downloading `{remote_path}` from `{host}`...")).into(),
+            )
+            .await?;
             let cmd = format!("base64 '{remote_path}'");
             let output = conn.exec(&cmd).await?;
             let clean_b64 = output.replace(['\r', '\n'], "");
 
-            tx.send(Event::Thinking(format!(
-                "Decoding and saving to `{}`...",
-                local_path.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Decoding and saving to `{}`...",
+                    local_path.display()
+                ))
+                .into(),
+            )
+            .await?;
             let decoded = BASE64.decode(clean_b64).map_err(|e| {
                 Error::Custom(format!(
                     "Failed to decode base64 file data from remote: {e}"
@@ -583,10 +648,14 @@ pub async fn handle_transfer(tx: Sender<Bytes>, query: ToolQuery<TransferAction>
             }
             fs::write(&local_path, decoded).await?;
 
-            tx.send(Event::Answer(format!(
-                "Downloaded `{remote_path}` from {host} to `{}`",
-                local_path.display()
-            )))?;
+            tx.send(
+                Event::Answer(format!(
+                    "Downloaded `{remote_path}` from {host} to `{}`",
+                    local_path.display()
+                ))
+                .into(),
+            )
+            .await?;
         }
         _ => return Err(Error::Custom("Invalid direction. Use upload/download".into()).into()),
     }
@@ -604,9 +673,8 @@ pub async fn handle_sync(tx: Sender<Bytes>, query: ToolQuery<SyncAction>) -> Res
 
     let host = utils::resolve_host(payload.host.as_deref())?;
 
-    tx.send(Event::Thinking(format!(
-        "Connecting to `{host}` via SSH for config sync..."
-    )))?;
+    tx.send(Event::Thinking(format!("Connecting to `{host}` via SSH for config sync...")).into())
+        .await?;
     let mut conn = SshConnection::connect(&host, payload.ssh_file.as_deref()).await?;
 
     let home = std::env::var("HOME")
@@ -618,19 +686,27 @@ pub async fn handle_sync(tx: Sender<Bytes>, query: ToolQuery<SyncAction>) -> Res
 
     match payload.direction.as_str() {
         "push" => {
-            tx.send(Event::Thinking(format!(
-                "Reading local `{}` config from `{}`...",
-                payload.editor,
-                local_full.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Reading local `{}` config from `{}`...",
+                    payload.editor,
+                    local_full.display()
+                ))
+                .into(),
+            )
+            .await?;
             if local_full.is_file() {
                 let content = fs::read(&local_full).await?;
                 let encoded = BASE64.encode(content);
 
-                tx.send(Event::Thinking(format!(
-                    "Pushing `{}` config to `{host}`...",
-                    payload.editor
-                )))?;
+                tx.send(
+                    Event::Thinking(format!(
+                        "Pushing `{}` config to `{host}`...",
+                        payload.editor
+                    ))
+                    .into(),
+                )
+                .await?;
                 let cmd = format!(
                     "mkdir -p $(dirname '~/{remote_rel}') && echo '{encoded}' | base64 -d > '~/{remote_rel}'"
                 );
@@ -645,19 +721,27 @@ pub async fn handle_sync(tx: Sender<Bytes>, query: ToolQuery<SyncAction>) -> Res
         }
 
         "pull" => {
-            tx.send(Event::Thinking(format!(
-                "Pulling `{}` config from `{host}`...",
-                payload.editor,
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Pulling `{}` config from `{host}`...",
+                    payload.editor,
+                ))
+                .into(),
+            )
+            .await?;
             let cmd = format!("base64 '~/{remote_rel}'");
             let output = conn.exec(&cmd).await?;
             let clean_b64 = output.replace(['\r', '\n'], "");
 
-            tx.send(Event::Thinking(format!(
-                "Decoding and saving `{}` config to `{}`...",
-                payload.editor,
-                local_full.display()
-            )))?;
+            tx.send(
+                Event::Thinking(format!(
+                    "Decoding and saving `{}` config to `{}`...",
+                    payload.editor,
+                    local_full.display()
+                ))
+                .into(),
+            )
+            .await?;
             let decoded = BASE64
                 .decode(clean_b64)
                 .map_err(|e| Error::Custom(format!("Failed to decode remote config file: {e}")))?;
@@ -675,7 +759,7 @@ pub async fn handle_sync(tx: Sender<Bytes>, query: ToolQuery<SyncAction>) -> Res
         "Successfully synchronized `{}` config (`{}`) with `{host}`.",
         payload.editor, payload.direction
     );
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
 
     info!(
         "Completed config sync for editor '{}' ({}) with host '{host}'.",
@@ -691,9 +775,13 @@ pub async fn handle_ping(tx: Sender<Bytes>, query: ToolQuery<PingAction>) -> Res
     let target = utils::resolve_host_target(&payload.target, &payload.ip)?;
     let count = payload.count.unwrap_or(4);
 
-    tx.send(Event::Thinking(format!(
-        "Executing ICMP ping to `{target}` ({count} packets)..."
-    )))?;
+    tx.send(
+        Event::Thinking(format!(
+            "Executing ICMP ping to `{target}` ({count} packets)..."
+        ))
+        .into(),
+    )
+    .await?;
 
     let mut child = Command::new("ping")
         .args(["-c", &count.to_string(), &target])
@@ -714,7 +802,7 @@ pub async fn handle_ping(tx: Sender<Bytes>, query: ToolQuery<PingAction>) -> Res
 
     tx.send(Event::Answer(format!(
         "## ICMP Ping Results for `{target}`\n\n| Seq | TTL | Time | Status |\n|:---:|:---:|:----:|:------:|\n"
-    )))?;
+    )).into()).await?;
 
     while let Ok(Some(line)) = reader.next_line().await {
         let trimmed = line.trim();
@@ -736,9 +824,8 @@ pub async fn handle_ping(tx: Sender<Bytes>, query: ToolQuery<PingAction>) -> Res
                 .unwrap_or("-");
 
             row_count += 1;
-            tx.send(Event::Answer(format!(
-                "| `{seq}` | `{ttl}` | `{time} ms` | OK |\n"
-            )))?;
+            tx.send(Event::Answer(format!("| `{seq}` | `{ttl}` | `{time} ms` | OK |\n")).into())
+                .await?;
         } else if trimmed.contains("packet loss")
             || trimmed.contains("rtt")
             || trimmed.contains("round-trip")
@@ -751,7 +838,7 @@ pub async fn handle_ping(tx: Sender<Bytes>, query: ToolQuery<PingAction>) -> Res
 
     if row_count == 0 && !raw_lines.is_empty() {
         let raw_md = format!("\n```text\n{}\n```\n", raw_lines.join("\n"));
-        tx.send(Event::Answer(raw_md))?;
+        tx.send(Event::Answer(raw_md).into()).await?;
     }
 
     if !stats.is_empty() {
@@ -759,7 +846,7 @@ pub async fn handle_ping(tx: Sender<Bytes>, query: ToolQuery<PingAction>) -> Res
         for stat in stats {
             stats_md.push_str(&format!("`{stat}`\n"));
         }
-        tx.send(Event::Answer(stats_md))?;
+        tx.send(Event::Answer(stats_md).into()).await?;
     }
 
     info!("Executed ping to '{target}'.");
@@ -772,16 +859,14 @@ pub async fn handle_trace(tx: Sender<Bytes>, query: ToolQuery<TraceAction>) -> R
 
     let target = utils::resolve_host_target(&payload.target, &payload.ip)?;
 
-    tx.send(Event::Thinking(format!(
-        "Checking for `traceroute` availability..."
-    )))?;
+    tx.send(Event::Thinking(format!("Checking for `traceroute` availability...")).into())
+        .await?;
     if Command::new("traceroute").arg("-V").output().await.is_err() {
         utils::install_dependency("traceroute", &tx).await?;
     }
 
-    tx.send(Event::Thinking(format!(
-        "Tracing layer-3 network route to `{target}`..."
-    )))?;
+    tx.send(Event::Thinking(format!("Tracing layer-3 network route to `{target}`...")).into())
+        .await?;
 
     let mut child = Command::new("traceroute")
         .arg(&target)
@@ -801,7 +886,7 @@ pub async fn handle_trace(tx: Sender<Bytes>, query: ToolQuery<TraceAction>) -> R
 
     tx.send(Event::Answer(format!(
         "## Traceroute for `{target}`\n\n| Hop | Node & Latency | Status |\n|:---:|:---------------|:------:|\n"
-    )))?;
+    )).into()).await?;
 
     while let Ok(Some(line)) = reader.next_line().await {
         let trimmed = line.trim();
@@ -820,7 +905,7 @@ pub async fn handle_trace(tx: Sender<Bytes>, query: ToolQuery<TraceAction>) -> R
                     format!("| `{hop_str}` | `{details}` | OK |\n")
                 };
                 row_count += 1;
-                tx.send(Event::Answer(row))?;
+                tx.send(Event::Answer(row).into()).await?;
                 continue;
             }
         }
@@ -829,7 +914,7 @@ pub async fn handle_trace(tx: Sender<Bytes>, query: ToolQuery<TraceAction>) -> R
 
     if row_count == 0 && !raw_lines.is_empty() {
         let raw_md = format!("\n```text\n{}\n```\n", raw_lines.join("\n"));
-        tx.send(Event::Answer(raw_md))?;
+        tx.send(Event::Answer(raw_md).into()).await?;
     }
 
     info!("Executed traceroute to '{target}'.");
@@ -843,16 +928,19 @@ pub async fn handle_route(tx: Sender<Bytes>, query: ToolQuery<RouteAction>) -> R
     let target = utils::resolve_host_target(&payload.target, &payload.ip)?;
     let count = payload.count.unwrap_or(10);
 
-    tx.send(Event::Thinking(format!(
-        "Checking for `mtr` availability..."
-    )))?;
+    tx.send(Event::Thinking(format!("Checking for `mtr` availability...")).into())
+        .await?;
     if Command::new("mtr").arg("--version").output().await.is_err() {
         utils::install_dependency("mtr", &tx).await?;
     }
 
-    tx.send(Event::Thinking(format!(
-        "Running MTR network quality analysis for `{target}` ({count} cycles)..."
-    )))?;
+    tx.send(
+        Event::Thinking(format!(
+            "Running MTR network quality analysis for `{target}` ({count} cycles)..."
+        ))
+        .into(),
+    )
+    .await?;
 
     let mut mtr_cmd = Command::new("mtr");
 
@@ -883,7 +971,7 @@ pub async fn handle_route(tx: Sender<Bytes>, query: ToolQuery<RouteAction>) -> R
 
     tx.send(Event::Answer(format!(
         "## MTR Route Analysis for `{target}`\n\n| Host / Hop | Loss% | Sent | Last | Avg | Best | Worst | StDev |\n|:-----------|:-----:|:----:|:----:|:---:|:----:|:-----:|:-----:|\n"
-    )))?;
+    )).into()).await?;
 
     while let Ok(Some(line)) = reader.next_line().await {
         let trimmed = line.trim();
@@ -912,7 +1000,7 @@ pub async fn handle_route(tx: Sender<Bytes>, query: ToolQuery<RouteAction>) -> R
                     "| `{host_name}` | `{loss}` | `{snt}` | `{last}` | `{avg}` | `{best}` | `{wrst}` | `{stdev}` |\n"
                 );
                 row_count += 1;
-                tx.send(Event::Answer(row))?;
+                tx.send(Event::Answer(row).into()).await?;
                 continue;
             }
         }
@@ -923,7 +1011,7 @@ pub async fn handle_route(tx: Sender<Bytes>, query: ToolQuery<RouteAction>) -> R
 
     if row_count == 0 && !raw_lines.is_empty() {
         let raw_md = format!("\n```text\n{}\n```\n", raw_lines.join("\n"));
-        tx.send(Event::Answer(raw_md))?;
+        tx.send(Event::Answer(raw_md).into()).await?;
     }
 
     info!("Executed MTR route analysis to '{target}'.");

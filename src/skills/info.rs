@@ -9,7 +9,7 @@ pub async fn handle_system(tx: Sender<Bytes>) -> Result<()> {
     let info = SYSTEM_MONITOR.lock().await.info();
     let msg = str!(info);
 
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
     Ok(())
 }
 
@@ -22,7 +22,7 @@ pub async fn handle_metrics(tx: Sender<Bytes>) -> Result<()> {
     let msg = str!(metrics);
 
     info!("System metrics collected.");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
     Ok(())
 }
 
@@ -35,6 +35,6 @@ pub async fn handle_devices(tx: Sender<Bytes>) -> Result<()> {
     let msg = str!(devices);
 
     info!("Connected devices enumerated.");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
     Ok(())
 }
